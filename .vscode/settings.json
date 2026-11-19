@@ -1,0 +1,4 @@
+{
+  "typescript.tsdk": "engine/node_modules/typescript/lib"
+}
+

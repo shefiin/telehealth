@@ -1,0 +1,47 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: telehealth_postgres
+    restart: always
+    environment:
+      POSTGRES_USER: telehealth_user
+      POSTGRES_PASSWORD: telehealth_pass
+      POSTGRES_DB: telehealth_db
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U telehealth_user -d telehealth_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - telehealth_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: telehealth_redis
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - telehealth_network
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  telehealth_network:
+    driver: bridge
+

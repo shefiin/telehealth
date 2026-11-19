@@ -1,0 +1,26 @@
+# Dependencies (Never commit node_modules)
+node_modules/
+*/node_modules/
+
+# Compiled build outputs
+dist/
+*/dist/
+
+# Environment files & Secrets (CRITICAL: never commit passwords/credentials)
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# Operating System files
+.DS_Store
+*/.DS_Store
+
+# Editor local files
+.idea/
+
+# Local study documentation & archives
+docs/
