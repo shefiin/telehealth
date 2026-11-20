@@ -1,10 +1,10 @@
 import express, { Application, Request, Response, NextFunction } from 'express';
 import cors from 'cors';
-import { query } from './core/database/connection';
-import authRouter from './modules/identity/presentation/routes/auth.routes';
-import { AppError } from './core/errors/app-error';
-import { sendError } from './core/utils/response';
-import { logger } from './core/logger/logger';
+import { query } from '@core/database/connection';
+import { AppError } from '@core/errors/app-error';
+import { sendError } from '@core/utils/response';
+import { logger } from '@core/logger/logger';
+import authRouter from '@modules/identity/presentation/routes/auth.routes';
 
 
 const app: Application = express();

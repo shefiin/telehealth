@@ -1,5 +1,17 @@
 {
   "extends": "./engine/tsconfig.json",
-  "include": ["engine/src/**/*"]
+  "compilerOptions": {
+    "baseUrl": "./engine",
+    "paths": {
+      "@core/*": [
+        "src/core/*"
+      ],
+      "@modules/*": [
+        "src/modules/*"
+      ]
+    }
+  },
+  "include": [
+    "engine/src/**/*"
+  ]
 }
-

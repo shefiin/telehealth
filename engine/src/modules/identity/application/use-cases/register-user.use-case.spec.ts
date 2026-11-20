@@ -1,9 +1,9 @@
-import { describe, it, beforeEach } from "node:test";
-import assert from "node:assert";
-import { RegisterUserUseCase } from "./register-user.use-case";
-import { IUserRepository } from "../../domain/repositories/user.repository.interface";
-import { User, CreateUserData } from "../../domain/entities/user.entity";
-import { ConflictError } from "../../../../core/errors/app-error";
+import { describe, it, beforeEach } from 'node:test';
+import assert from 'node:assert';
+import { ConflictError } from '@core/errors/app-error';
+import { User, CreateUserData } from '@modules/identity/domain/entities/user.entity';
+import { IUserRepository } from '@modules/identity/domain/repositories/user.repository.interface';
+import { RegisterUserUseCase } from './register-user.use-case';
 
 
 class InMemoryUserRepository implements IUserRepository {

@@ -7,7 +7,8 @@
     "dev": "tsx watch src/server.ts",
     "build": "rimraf dist && tsc",
     "start": "node dist/server.js",
-    "test": "tsx --test src/**/*.spec.ts"
+    "test": "tsx --test src/**/*.spec.ts",
+    "check:arch": "depcruise src --config .dependency-cruiser.cjs"
   },
   "keywords": [
     "telehealth",
@@ -31,6 +32,7 @@
     "@types/express": "^5.0.0",
     "@types/node": "^22.10.2",
     "@types/pg": "^8.11.10",
+    "dependency-cruiser": "^18.8.0",
     "pino-pretty": "^13.0.0",
     "rimraf": "^6.0.1",
     "tsx": "^4.19.2",

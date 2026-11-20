@@ -1,8 +1,8 @@
-import { IUserRepository } from '../../domain/repositories/user.repository.interface';
-import { hashPassword } from '../../../../core/security/password';
-import { User } from '../../domain/entities/user.entity';
-import { ConflictError } from '../../../../core/errors/app-error';
-import { RegisterDTO } from '../dtos/register.dto';
+import { hashPassword } from '@core/security/password';
+import { ConflictError } from '@core/errors/app-error';
+import { User } from '@modules/identity/domain/entities/user.entity';
+import { IUserRepository } from '@modules/identity/domain/repositories/user.repository.interface';
+import { RegisterDTO } from '@modules/identity/application/dtos/register.dto';
 
 
 export class RegisterUserUseCase {

@@ -1,6 +1,6 @@
-import { pool, query } from '../../../../core/database/connection';
-import { User, CreateUserData } from '../../domain/entities/user.entity';
-import { IUserRepository } from '../../domain/repositories/user.repository.interface';
+import { pool, query } from '@core/database/connection';
+import { User, CreateUserData } from '@modules/identity/domain/entities/user.entity';
+import { IUserRepository } from '@modules/identity/domain/repositories/user.repository.interface';
 
 export class UserRepository implements IUserRepository {
     async findByEmail(email: string): Promise<User | null> {

@@ -1,10 +1,9 @@
 import dotenv from 'dotenv';
 dotenv.config();
 
-
 import app from './app';
-import { pool } from './core/database/connection';
-import { logger } from './core/logger/logger';
+import { pool } from '@core/database/connection';
+import { logger } from '@core/logger/logger';
 
 
 const PORT = parseInt(process.env.PORT || '5000', 10);

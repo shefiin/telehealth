@@ -1,4 +1,4 @@
-import { UserRole } from "../../domain/entities/user.entity";
+import { UserRole } from '@modules/identity/domain/entities/user.entity';
 
 export interface RegisterDTO {
     email: string;

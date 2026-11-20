@@ -1,9 +1,9 @@
-import { Router } from "express"
-import { AuthController } from "../controllers/auth.controller"
-import { RegisterUserUseCase } from "../../application/use-cases/register-user.use-case"
-import { UserRepository } from "../../infrastructure/repositories/user.repository"
-import { validate } from "../../../../core/middlewares/validate.middleware"
-import { registerSchema } from "../validators/register.validator"
+import { Router } from 'express';
+import { validate } from '@core/middlewares/validate.middleware';
+import { AuthController } from '@modules/identity/presentation/controllers/auth.controller';
+import { RegisterUserUseCase } from '@modules/identity/application/use-cases/register-user.use-case';
+import { UserRepository } from '@modules/identity/infrastructure/repositories/user.repository';
+import { registerSchema } from '@modules/identity/presentation/validators/register.validator';
 
 
 const authRouter = Router();

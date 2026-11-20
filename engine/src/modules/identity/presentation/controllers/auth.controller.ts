@@ -1,6 +1,6 @@
-import { Request, Response, NextFunction } from "express";
-import { RegisterUserUseCase } from "../../application/use-cases/register-user.use-case";
-import { sendSuccess } from "../../../../core/utils/response";
+import { Request, Response, NextFunction } from 'express';
+import { sendSuccess } from '@core/utils/response';
+import { RegisterUserUseCase } from '@modules/identity/application/use-cases/register-user.use-case';
 
 
 export class AuthController {
