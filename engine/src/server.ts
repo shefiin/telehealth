@@ -4,36 +4,37 @@ dotenv.config();
 
 import app from './app';
 import { pool } from './core/database/connection';
+import { logger } from './core/logger/logger';
 
 
 const PORT = parseInt(process.env.PORT || '5000', 10);
 
 const server = app.listen(PORT, () => {
-  console.log(`🚀 Telehealth Engine running in ${process.env.NODE_ENV || 'development'} mode`);
-  console.log(`📡 Server listening on http://localhost:${PORT}`);
-  console.log(`🩺 Health check available at http://localhost:${PORT}/health`);
+  logger.info({
+    event: 'SERVER_STARTED',
+    port: PORT,
+    env: process.env.NODE_ENV || 'development',
+    healthCheck: `http://localhost:${PORT}/health`,
+  }, 'Server started successfully');
 });
 
 
 const gracefulShutdown = async (signal: string) => {
-  console.log(`\n[${signal}] Termination signal received. Closing HTTP server gracefully...`);
-  // Step A: Stop accepting new HTTP requests
+  logger.warn({ signal }, `Termination signal received. Closing HTTP server gracefully...`);
   server.close(async () => {
-    console.log('🛑 HTTP server closed.');
-    // Step B: Drain and close database pool connections cleanly
+    logger.info('🛑 HTTP server closed.');
     try {
-      console.log('🔌 Closing database pool connections...');
+      logger.info('🔌 Closing database pool connections...');
       await pool.end();
-      console.log('✅ Database connections closed cleanly.');
+      logger.info('✅ Database connections closed cleanly.');
       process.exit(0);
     } catch (err) {
-      console.error('❌ Error during database pool shutdown:', err);
+      logger.error({ err }, '❌ Error during database pool shutdown');
       process.exit(1);
     }
   });
-  // Step C: Force shutdown after 10 seconds if connections are hanging
   setTimeout(() => {
-    console.error('⚠️ Forcing process shutdown after timeout.');
+    logger.error('⚠️ Forcing process shutdown after timeout.');
     process.exit(1);
   }, 10000);
 };

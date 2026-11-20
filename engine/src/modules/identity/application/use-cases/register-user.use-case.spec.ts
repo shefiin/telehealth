@@ -1,0 +1,84 @@
+import { describe, it, beforeEach } from "node:test";
+import assert from "node:assert";
+import { RegisterUserUseCase } from "./register-user.use-case";
+import { IUserRepository } from "../../domain/repositories/user.repository.interface";
+import { User, CreateUserData } from "../../domain/entities/user.entity";
+import { ConflictError } from "../../../../core/errors/app-error";
+
+
+class InMemoryUserRepository implements IUserRepository {
+    public users: User[] = [];
+
+    async findByEmail(email: string): Promise<User | null> {
+        const found = this.users.find((u) => u.email === email.toLowerCase());
+        return found || null;
+    }
+
+    async createWithCredentials(userData: CreateUserData, passwordHash: string): Promise<User> {
+        const newUser: User = {
+            id: 'mock-uuid-' + (this.users.length + 1),
+            email: userData.email.toLowerCase(),
+            role: userData.role,
+            firstName: userData.firstName,
+            lastName: userData.lastName,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+        };
+        this.users.push(newUser);
+        return newUser;
+    }
+}
+
+describe('RegisterUserUseCase (Unit Tests)', () => {
+    let mockRepo: InMemoryUserRepository;
+    let useCase: RegisterUserUseCase;
+
+    beforeEach(() => {
+        mockRepo = new InMemoryUserRepository();
+        useCase = new RegisterUserUseCase(mockRepo);
+    });
+
+    it('should successfully register a new user and return the profile without credentials', async () => {
+        const result = await useCase.execute({
+            email: 'doctor.sarah@telehealth.io',
+            password: 'SecurePassword123!',
+            firstName: 'Sarah',
+            lastName: 'Connor',
+            role: 'doctor',
+        });
+
+        assert.strictEqual(result.email, 'doctor.sarah@telehealth.io');
+        assert.strictEqual(result.role, 'doctor');
+        assert.strictEqual(result.firstName, 'Sarah');
+        assert.ok(result.id);
+        assert.strictEqual(mockRepo.users.length, 1);
+    });
+
+    it('should throw ConflictError (409) if the email is already registered', async () => {
+        await useCase.execute({
+            email: 'doctor.sarah@telehealth.io',
+            password: 'SecurePassword123!',
+            firstName: 'Sarah',
+            lastName: 'Connor',
+            role: 'doctor',
+        });
+
+        await assert.rejects(
+            async () => {
+                await useCase.execute({
+                    email: 'doctor.sarah@telehealth.io',
+                    password: 'AnotherPassword456!',
+                    firstName: 'Sarah',
+                    lastName: 'Connor',
+                    role: 'doctor',
+                });
+            },
+            (err: any) => {
+                assert.ok(err instanceof ConflictError);
+                assert.strictEqual(err.statusCode, 409);
+                assert.strictEqual(err.message, 'A user with this email address already exists');
+                return true;
+            }
+        );
+    });
+});

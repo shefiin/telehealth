@@ -4,6 +4,7 @@ import { query } from './core/database/connection';
 import authRouter from './modules/identity/presentation/routes/auth.routes';
 import { AppError } from './core/errors/app-error';
 import { sendError } from './core/utils/response';
+import { logger } from './core/logger/logger';
 
 
 const app: Application = express();
@@ -57,8 +58,19 @@ app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
     sendError(res, err.statusCode, err.code, err.message);
     return;
   }
-  console.error('[Unhandled Crash]:', err);
-  sendError(res, 500, 'INTERNAL_SERVER_ERROR', 'An unexpected error occurred');
+  logger.error({
+    err,
+    path: req.originalUrl,
+    method: req.method,
+    ip: req.ip,
+  }, 'Unhandled server exception caught in global middleware');
+
+  sendError(
+    res,
+    500,
+    'INTERNAL_SERVER_ERROR',
+    process.env.NODE_ENV === 'production' ? 'An unexpected error occurred' : err.message
+  );
 });
 
 export default app;
