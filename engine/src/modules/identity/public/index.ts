@@ -1,0 +1,1 @@
+export { User, UserRole } from '@modules/identity/domain/entities/user.entity';

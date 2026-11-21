@@ -1,5 +1,6 @@
 import { Pool, QueryResult, QueryResultRow } from 'pg';
 import dotenv from 'dotenv';
+import { logger } from '@core/logger/logger';
 
 dotenv.config();
 
@@ -17,7 +18,7 @@ export const pool = new Pool({
 
 
 pool.on('error', (err) => {
-  console.error('[Database Pool Error]: Unexpected error on idle client', err);
+  logger.error({ err }, '[Database Pool Error]: Unexpected error on idle client');
   process.exit(-1);
 });
 
@@ -29,10 +30,7 @@ export const query = async <T extends QueryResultRow = any>(
   const res = await pool.query<T>(text, params);
   const duration = Date.now() - start;
 
-  // Optional query logging for development
-  if (process.env.NODE_ENV !== 'production') {
-    console.log(`[DB Query] executed: { duration: ${duration}ms, rows: ${res.rowCount} }`);
-  }
+  logger.debug({ durationMs: duration, rowCount: res.rowCount }, '[DB Query] executed');
 
   return res;
 };

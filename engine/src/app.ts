@@ -42,13 +42,7 @@ app.use('/api/v1/auth', authRouter);
 
 
 app.use((req: Request, res: Response) => {
-  res.status(404).json({
-    success: false,
-    error: {
-      code: 'NOT_FOUND',
-      message: `Cannot ${req.method} ${req.originalUrl}`,
-    },
-  });
+  sendError(res, 404, 'NOT_FOUND', `Cannot ${req.method} ${req.originalUrl}`);
 });
 
 
