@@ -2,7 +2,7 @@ import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert';
 import { ConflictError } from '@core/errors/app-error';
 import { User, CreateUserData } from '@modules/identity/domain/entities/user.entity';
-import { IUserRepository } from '@modules/identity/domain/repositories/user.repository.interface';
+import { IUserRepository, RegisterUserParams } from '@modules/identity/domain/repositories/user.repository.interface';
 import { RegisterUserUseCase } from './register-user.use-case';
 
 
@@ -14,18 +14,23 @@ class InMemoryUserRepository implements IUserRepository {
         return found || null;
     }
 
-    async createWithCredentials(userData: CreateUserData, passwordHash: string): Promise<User> {
+    async registerUser({ userData }: RegisterUserParams): Promise<User> {
         const newUser: User = {
             id: 'mock-uuid-' + (this.users.length + 1),
             email: userData.email.toLowerCase(),
             role: userData.role,
             firstName: userData.firstName,
             lastName: userData.lastName,
+            isEmailVerified: false,
             createdAt: new Date(),
             updatedAt: new Date(),
         };
         this.users.push(newUser);
         return newUser;
+    }
+
+    async verifyEmail(_tokenHash: string): Promise<User | null> {
+        return null;
     }
 }
 
@@ -47,10 +52,12 @@ describe('RegisterUserUseCase (Unit Tests)', () => {
             role: 'doctor',
         });
 
-        assert.strictEqual(result.email, 'doctor.sarah@telehealth.io');
-        assert.strictEqual(result.role, 'doctor');
-        assert.strictEqual(result.firstName, 'Sarah');
-        assert.ok(result.id);
+        assert.strictEqual(result.user.email, 'doctor.sarah@telehealth.io');
+        assert.strictEqual(result.user.role, 'doctor');
+        assert.strictEqual(result.user.firstName, 'Sarah');
+        assert.strictEqual(result.user.isEmailVerified, false);
+        assert.ok(result.user.id);
+        assert.ok(result.verificationToken);
         assert.strictEqual(mockRepo.users.length, 1);
     });
 

@@ -5,7 +5,8 @@ export interface User {
     email: string;
     role: UserRole;
     firstName: string;
-    lastName: string;
+    lastName?: string | null;
+    isEmailVerified: boolean;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -14,7 +15,7 @@ export interface CreateUserData {
     email: string;
     role: UserRole;
     firstName: string;
-    lastName: string;
+    lastName?: string;
 }
 
 

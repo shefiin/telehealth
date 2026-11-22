@@ -13,10 +13,7 @@ export const registerSchema = z.object({
         .string({ required_error: 'First name is required' })
         .min(1, 'First name cannot be empty')
         .trim(),
-    lastName: z
-        .string({ required_error: 'Last name is required' })
-        .min(1, 'Last name cannot be empty')
-        .trim(),
+    lastName: z.string().trim().optional(),
     role: z.enum(['patient', 'doctor', 'admin'], {
         errorMap: () => ({ message: 'Role must be either patient, doctor, or admin' }),
     }),
