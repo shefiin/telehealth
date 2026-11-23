@@ -26,8 +26,8 @@ export class RegisterUserUseCase {
             );
         }
 
-        const passwordHash = await hashPassword(dto.password);
-        const { rawToken, tokenHash } = generateVerificationToken();
+        const hashedPassword = await hashPassword(dto.password);
+        const { rawToken, hashedToken: hashedVerificationToken } = generateVerificationToken();
         const verificationExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
         const newUser = await this.userRepository.registerUser({
@@ -37,8 +37,9 @@ export class RegisterUserUseCase {
                 firstName: dto.firstName,
                 lastName: dto.lastName,
             },
-            passwordHash,
-            verificationTokenHash: tokenHash,
+            hashedPassword,
+            rawVerificationToken: rawToken,
+            hashedVerificationToken,
             verificationExpiresAt,
         });
 

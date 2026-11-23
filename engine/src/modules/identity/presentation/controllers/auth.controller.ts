@@ -1,14 +1,17 @@
 import { Request, Response, NextFunction } from 'express';
 import { sendSuccess } from '@core/utils/response';
 import { RegisterUserUseCase } from '@modules/identity/application/use-cases/register-user.use-case';
+import { LoginUserUseCase } from '@modules/identity/application/use-cases/login-user.use-case';
 import { VerifyEmailUseCase } from '@modules/identity/application/use-cases/verify-email.use-case';
 import { logger } from '@core/logger/logger';
+import { log } from 'console';
 
 
 export class AuthController {
     constructor(
         private registerUserUseCase: RegisterUserUseCase,
         private verifyEmailUseCase: VerifyEmailUseCase,
+        private loginUseCase: LoginUserUseCase,
 
     ) { }
 
@@ -51,6 +54,26 @@ export class AuthController {
                 message: 'Email verified successfully',
                 user,
             });
+        } catch (error) {
+            next(error);
+        }
+    };
+
+    login = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+        try {
+            const result = await this.loginUseCase.execute(req.body);
+
+            logger.info(
+                {
+                    event: 'USER_LOGGED_IN',
+                    userId: result.user.id,
+                    email: result.user.email,
+                    role: result.user.role,
+                    ip: req.ip,
+                },
+                'User logged in successfully'
+            );
+            sendSuccess(res, 200, result);
         } catch (error) {
             next(error);
         }

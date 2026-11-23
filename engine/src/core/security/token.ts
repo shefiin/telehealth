@@ -3,13 +3,13 @@ import { randomBytes, createHash } from "crypto";
 
 export interface GeneratedToken {
     rawToken: string;
-    tokenHash: string;
+    hashedToken: string;
 }
 
 export function generateVerificationToken(): GeneratedToken {
     const rawToken = randomBytes(32).toString('hex');
-    const tokenHash = createHash('sha256').update(rawToken).digest('hex');
-    return { rawToken, tokenHash };
+    const hashedToken = createHash('sha256').update(rawToken).digest('hex');
+    return { rawToken, hashedToken };
 }
 
 

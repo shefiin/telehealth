@@ -18,4 +18,9 @@ export interface CreateUserData {
     lastName?: string;
 }
 
-
+export interface AuthRecord {
+    user: User;
+    hashedPassword: string;
+    failedAttempts: number;
+    lockedUntil: Date | null;
+}

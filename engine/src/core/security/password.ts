@@ -9,14 +9,12 @@ export async function hashPassword(password: string): Promise<string> {
     return `${salt}:${derivedKey.toString('hex')}`;
 }
 
-export async function verifyPassword(password: string, storedHash: string): Promise<boolean> {
-    const [salt, key] = storedHash.split(':');
+export async function verifyPassword(password: string, hashedPassword: string): Promise<boolean> {
+    const [salt, key] = hashedPassword.split(':');
     if (!salt || !key) {
         return false;
     }
-
     const keyBuffer = Buffer.from(key, 'hex');
     const derivedKey = (await scryptAsync(password, salt, 64)) as Buffer;
-
     return timingSafeEqual(keyBuffer, derivedKey);
 }

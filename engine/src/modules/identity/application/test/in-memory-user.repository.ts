@@ -1,0 +1,150 @@
+import { User, AuthRecord } from '@modules/identity/domain/entities/user.entity';
+import { IUserRepository, RegisterUserParams } from '@modules/identity/domain/repositories/user.repository.interface';
+
+
+export interface StoredVerificationToken {
+    userId: string;
+    hashedToken: string;
+    expiresAt: Date;
+}
+
+export interface StoredAuthRecord {
+    userId: string;
+    hashedPassword: string;
+    failedAttempts: number;
+    lockedUntil: Date | null;
+}
+
+export interface StoredRefreshToken {
+    userId: string;
+    hashedRefreshToken: string;
+    expiresAt: Date;
+}
+
+
+export interface StoredOutBoxEvent {
+    aggregateType: string;
+    aggregateId: string;
+    eventType: string;
+    payload: {
+        email: string;
+        firstName: string;
+        token: string;
+    };
+}
+
+
+export class InMemoryUserRepository implements IUserRepository {
+    public users: User[] = [];
+    public tokens: StoredVerificationToken[] = [];
+    public authRecords: StoredAuthRecord[] = [];
+    public refreshTokens: StoredRefreshToken[] = [];
+    public outbox: StoredOutBoxEvent[] = []
+
+
+    async findByEmail(email: string): Promise<User | null> {
+        return this.users.find((u) => u.email === email.toLowerCase()) || null;
+    }
+
+    async registerUser(params: RegisterUserParams): Promise<User> {
+        const newUser: User = {
+            id: 'mock-uuid-' + (this.users.length + 1),
+            email: params.userData.email.toLowerCase(),
+            role: params.userData.role,
+            firstName: params.userData.firstName,
+            lastName: params.userData.lastName,
+            isEmailVerified: false,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+        };
+        this.users.push(newUser);
+
+        this.tokens.push({
+            userId: newUser.id,
+            hashedToken: params.hashedVerificationToken,
+            expiresAt: params.verificationExpiresAt,
+        });
+
+        this.authRecords.push({
+            userId: newUser.id,
+            hashedPassword: params.hashedPassword,
+            failedAttempts: 0,
+            lockedUntil: null,
+        });
+
+        this.outbox.push({
+            aggregateType: 'USER',
+            aggregateId: newUser.id,
+            eventType: 'SEND_VERIFICATION_EMAIL',
+            payload: {
+                email: newUser.email,
+                firstName: newUser.firstName,
+                token: params.rawVerificationToken,
+            },
+        })
+
+        return newUser;
+    }
+
+    async verifyEmail(hashedToken: string): Promise<User | null> {
+        const index = this.tokens.findIndex((t) => t.hashedToken === hashedToken);
+        if (index === -1) return null;
+
+        const token = this.tokens[index];
+
+        // Check expiration
+        if (new Date() > token.expiresAt) {
+            this.tokens.splice(index, 1);
+            return null;
+        }
+
+        const user = this.users.find((u) => u.id === token.userId);
+        if (!user) return null;
+
+        user.isEmailVerified = true;
+        user.updatedAt = new Date();
+
+        // Prevent replay attacks by deleting used token
+        this.tokens.splice(index, 1);
+
+        return user;
+    }
+
+    async findAuthByEmail(email: string): Promise<AuthRecord | null> {
+        const user = await this.findByEmail(email);
+        if (!user) return null;
+
+        const record = this.authRecords.find((r) => r.userId === user.id);
+        if (!record) return null;
+
+        return {
+            user,
+            hashedPassword: record.hashedPassword,
+            failedAttempts: record.failedAttempts,
+            lockedUntil: record.lockedUntil,
+        }
+    }
+
+    async incrementFailedLoginAttempts(userId: string): Promise<void> {
+        const record = this.authRecords.find((r) => r.userId === userId);
+        if (!record) return;
+        record.failedAttempts += 1;
+        if (record.failedAttempts >= 5) {
+            record.lockedUntil = new Date(Date.now() + 15 * 60 * 1000);
+        }
+    }
+
+    async createSession(userId: string, hashedRefreshToken: string, expiresAt: Date): Promise<void> {
+        const record = this.authRecords.find((r) => r.userId === userId);
+        if (record) {
+            record.failedAttempts = 0;
+            record.lockedUntil = null;
+        }
+
+        this.refreshTokens.push({
+            userId,
+            hashedRefreshToken,
+            expiresAt
+        });
+    }
+}

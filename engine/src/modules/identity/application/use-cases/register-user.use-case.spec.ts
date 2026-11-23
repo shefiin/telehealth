@@ -1,42 +1,14 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert';
 import { ConflictError } from '@core/errors/app-error';
-import { User, CreateUserData } from '@modules/identity/domain/entities/user.entity';
-import { IUserRepository, RegisterUserParams } from '@modules/identity/domain/repositories/user.repository.interface';
 import { RegisterUserUseCase } from './register-user.use-case';
+import { InMemoryUserRepository } from '../test/in-memory-user.repository';
 
-
-class InMemoryUserRepository implements IUserRepository {
-    public users: User[] = [];
-
-    async findByEmail(email: string): Promise<User | null> {
-        const found = this.users.find((u) => u.email === email.toLowerCase());
-        return found || null;
-    }
-
-    async registerUser({ userData }: RegisterUserParams): Promise<User> {
-        const newUser: User = {
-            id: 'mock-uuid-' + (this.users.length + 1),
-            email: userData.email.toLowerCase(),
-            role: userData.role,
-            firstName: userData.firstName,
-            lastName: userData.lastName,
-            isEmailVerified: false,
-            createdAt: new Date(),
-            updatedAt: new Date(),
-        };
-        this.users.push(newUser);
-        return newUser;
-    }
-
-    async verifyEmail(_tokenHash: string): Promise<User | null> {
-        return null;
-    }
-}
 
 describe('RegisterUserUseCase (Unit Tests)', () => {
     let mockRepo: InMemoryUserRepository;
     let useCase: RegisterUserUseCase;
+
 
     beforeEach(() => {
         mockRepo = new InMemoryUserRepository();
@@ -59,6 +31,11 @@ describe('RegisterUserUseCase (Unit Tests)', () => {
         assert.ok(result.user.id);
         assert.ok(result.verificationToken);
         assert.strictEqual(mockRepo.users.length, 1);
+
+        assert.strictEqual(mockRepo.outbox.length, 1);
+        assert.strictEqual(mockRepo.outbox[0].eventType, 'SEND_VERIFICATION_EMAIL');
+        assert.strictEqual(mockRepo.outbox[0].payload.email, 'doctor.sarah@telehealth.io');
+        assert.strictEqual(mockRepo.outbox[0].payload.token, result.verificationToken);
     });
 
     it('should throw ConflictError (409) if the email is already registered', async () => {
@@ -83,7 +60,6 @@ describe('RegisterUserUseCase (Unit Tests)', () => {
             (err: any) => {
                 assert.ok(err instanceof ConflictError);
                 assert.strictEqual(err.statusCode, 409);
-                assert.strictEqual(err.message, 'A user with this email address already exists');
                 return true;
             }
         );

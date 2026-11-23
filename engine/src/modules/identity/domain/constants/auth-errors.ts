@@ -11,4 +11,12 @@ export const AUTH_ERRORS = {
         code: 'EMAIL_ALREADY_EXISTS',
         message: 'A user with this email address already exists',
     },
+    INVALID_CREDENTIALS: {
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid email or password',
+    },
+    ACCOUNT_LOCKED: {
+        code: 'ACCOUNT_LOCKED',
+        message: 'Your account has been locked due to too many failed login attempts. Please contact support to unlock your account.',
+    },
 } as const;

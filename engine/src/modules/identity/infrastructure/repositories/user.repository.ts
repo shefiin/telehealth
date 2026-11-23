@@ -1,5 +1,5 @@
 import { pool, query } from '@core/database/connection';
-import { User } from '@modules/identity/domain/entities/user.entity';
+import { AuthRecord, User } from '@modules/identity/domain/entities/user.entity';
 import { IUserRepository } from '@modules/identity/domain/repositories/user.repository.interface';
 import { ConflictError } from '@core/errors/app-error';
 import { RegisterUserParams } from '@modules/identity/domain/repositories/user.repository.interface';
@@ -8,6 +8,7 @@ const PG_UNIQUE_VIOLATION = '23505';
 
 
 export class UserRepository implements IUserRepository {
+
     async findByEmail(email: string): Promise<User | null> {
         const res = await query<any>(
             `SELECT id, email, role, 
@@ -25,8 +26,9 @@ export class UserRepository implements IUserRepository {
 
     async registerUser({
         userData,
-        passwordHash,
-        verificationTokenHash,
+        hashedPassword,
+        rawVerificationToken,
+        hashedVerificationToken,
         verificationExpiresAt,
     }: RegisterUserParams): Promise<User> {
         const client = await pool.connect();
@@ -60,7 +62,7 @@ export class UserRepository implements IUserRepository {
         INSERT INTO identity.credentials (user_id, password_hash, algorithm)
         VALUES ($1, $2, 'scrypt')
       `;
-            await client.query(credentialInsertQuery, [newUser.id, passwordHash]);
+            await client.query(credentialInsertQuery, [newUser.id, hashedPassword]);
 
             const verificationInsertQuery = `
         INSERT INTO identity.email_verifications (user_id, token_hash, expires_at)
@@ -68,13 +70,31 @@ export class UserRepository implements IUserRepository {
       `;
             await client.query(verificationInsertQuery, [
                 newUser.id,
-                verificationTokenHash,
+                hashedVerificationToken,
                 verificationExpiresAt,
+            ]);
+
+            const outboxInsertQuery = `
+                INSERT INTO identity.outbox(aggregate_type, aggregate_id, event_type, payload)
+                VALUES ($1, $2, $3, $4)
+            `;
+            const outboxPayload = JSON.stringify({
+                email: newUser.email,
+                firstName: newUser.firstName,
+                token: rawVerificationToken,
+            });
+
+            await client.query(outboxInsertQuery, [
+                'USER',
+                newUser.id,
+                'SEND_VERIFICATION_EMAIL',
+                outboxPayload
             ]);
 
             await client.query('COMMIT');
 
             return newUser;
+
         } catch (error: any) {
             await client.query('ROLLBACK');
 
@@ -150,4 +170,95 @@ export class UserRepository implements IUserRepository {
             client.release();
         }
     }
+
+    async findAuthByEmail(email: string): Promise<AuthRecord | null> {
+        const queryText = `
+            SELECT 
+                u.id, 
+                u.email, 
+                u.role, 
+                u.first_name AS "firstName", 
+                u.last_name AS "lastName", 
+                u.is_email_verified AS "isEmailVerified",
+                u.created_at AS "createdAt", 
+                u.updated_at AS "updatedAt",
+                c.password_hash AS "hashedPassword",
+                c.failed_attempts AS "failedAttempts",
+                c.locked_until AS "lockedUntil"
+            FROM identity.users u
+            JOIN identity.credentials c ON c.user_id = u.id
+            WHERE u.email = $1
+        `;
+
+        const result = await query<any>(queryText, [email.toLowerCase()]);
+        const row = result.rows[0];
+        if (!row) {
+            return null;
+        }
+
+        return {
+            user: {
+                id: row.id,
+                email: row.email,
+                role: row.role,
+                firstName: row.firstName,
+                lastName: row.lastName,
+                isEmailVerified: row.isEmailVerified,
+                createdAt: row.createdAt,
+                updatedAt: row.updatedAt,
+            },
+            hashedPassword: row.hashedPassword,
+            failedAttempts: row.failedAttempts,
+            lockedUntil: row.lockedUntil,
+        };
+    }
+
+    async incrementFailedLoginAttempts(userId: string): Promise<void> {
+        const queryText = `
+            UPDATE identity.credentials
+            SET 
+                failed_attempts = failed_attempts + 1,
+                locked_until = CASE 
+                    WHEN failed_attempts + 1 >= 5 THEN CURRENT_TIMESTAMP + INTERVAL '15 minutes'
+                    ELSE locked_until 
+                END
+            WHERE user_id = $1
+        `;
+        await query(queryText, [userId]);
+    }
+
+    async createSession(
+        userId: string,
+        hashedRefreshToken: string,
+        expiresAt: Date
+    ): Promise<void> {
+        const client = await pool.connect();
+
+        try {
+            await client.query('BEGIN');
+
+            // 1. Reset lockout counters on success
+            await client.query(
+                `UPDATE identity.credentials 
+                 SET failed_attempts = 0, locked_until = NULL 
+                 WHERE user_id = $1`,
+                [userId]
+            );
+
+            // 2. Save the active refresh token session
+            await client.query(
+                `INSERT INTO identity.refresh_tokens (user_id, token_hash, expires_at)
+                 VALUES ($1, $2, $3)`,
+                [userId, hashedRefreshToken, expiresAt]
+            );
+
+            await client.query('COMMIT');
+        } catch (error) {
+            await client.query('ROLLBACK');
+            throw error;
+        } finally {
+            client.release();
+        }
+    }
 }
+
