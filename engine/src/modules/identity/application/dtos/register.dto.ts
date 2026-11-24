@@ -1,4 +1,4 @@
-import { UserRole } from '@modules/identity/domain/entities/user.entity';
+import { User, UserRole } from '@modules/identity/domain/entities/user.entity';
 
 export interface RegisterDTO {
     email: string;
@@ -6,4 +6,9 @@ export interface RegisterDTO {
     firstName: string;
     lastName?: string;
     role: UserRole;
+}
+
+export interface RegisterResponseDTO {
+    user: User;
+    verificationToken: string;
 }

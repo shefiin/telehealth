@@ -61,7 +61,7 @@ export class InMemoryUserRepository implements IUserRepository {
 
         this.tokens.push({
             userId: newUser.id,
-            hashedToken: params.hashedVerificationToken,
+            hashedToken: params.hashedToken,
             expiresAt: params.verificationExpiresAt,
         });
 
@@ -79,7 +79,7 @@ export class InMemoryUserRepository implements IUserRepository {
             payload: {
                 email: newUser.email,
                 firstName: newUser.firstName,
-                token: params.rawVerificationToken,
+                token: params.rawToken,
             },
         })
 

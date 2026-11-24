@@ -29,7 +29,8 @@ describe('VerifyEmailUseCase (Unit Tests)', () => {
                 firstName: 'John',
             },
             hashedPassword: 'dummy-hashed-pass',
-            hashedVerificationToken: hashedToken,
+            hashedToken,
+            rawToken: validRawToken,
             verificationExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
         });
     });

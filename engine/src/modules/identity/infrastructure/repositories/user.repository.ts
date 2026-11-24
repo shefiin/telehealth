@@ -10,7 +10,7 @@ const PG_UNIQUE_VIOLATION = '23505';
 export class UserRepository implements IUserRepository {
 
     async findByEmail(email: string): Promise<User | null> {
-        const res = await query<any>(
+        const result = await query<User>(
             `SELECT id, email, role, 
               first_name AS "firstName", 
               last_name AS "lastName", 
@@ -21,14 +21,14 @@ export class UserRepository implements IUserRepository {
        WHERE email = $1`,
             [email.toLowerCase()]
         );
-        return res.rows[0] || null;
+        return result.rows[0] || null;
     }
 
     async registerUser({
         userData,
         hashedPassword,
-        rawVerificationToken,
-        hashedVerificationToken,
+        hashedToken,
+        rawToken,
         verificationExpiresAt,
     }: RegisterUserParams): Promise<User> {
         const client = await pool.connect();
@@ -48,14 +48,14 @@ export class UserRepository implements IUserRepository {
                   updated_at AS "updatedAt"
       `;
 
-            const userRes = await client.query(userInsertQuery, [
+            const userResult = await client.query(userInsertQuery, [
                 userData.email.toLowerCase(),
                 userData.role,
                 userData.firstName,
                 userData.lastName || null,
             ]);
 
-            const newUser: User = userRes.rows[0];
+            const newUser: User = userResult.rows[0];
 
 
             const credentialInsertQuery = `
@@ -70,7 +70,7 @@ export class UserRepository implements IUserRepository {
       `;
             await client.query(verificationInsertQuery, [
                 newUser.id,
-                hashedVerificationToken,
+                hashedToken,
                 verificationExpiresAt,
             ]);
 
@@ -81,7 +81,7 @@ export class UserRepository implements IUserRepository {
             const outboxPayload = JSON.stringify({
                 email: newUser.email,
                 firstName: newUser.firstName,
-                token: rawVerificationToken,
+                token: rawToken,
             });
 
             await client.query(outboxInsertQuery, [
@@ -111,7 +111,7 @@ export class UserRepository implements IUserRepository {
         }
     }
 
-    async verifyEmail(tokenHash: string): Promise<User | null> {
+    async verifyEmail(hashedToken: string): Promise<User | null> {
         const client = await pool.connect();
 
         try {
@@ -120,7 +120,7 @@ export class UserRepository implements IUserRepository {
                 `SELECT user_id AS "userId", expires_at AS "expiresAt"
                 FROM identity.email_verifications
                 WHERE token_hash = $1`,
-                [tokenHash]
+                [hashedToken]
             );
 
             const verification = tokenResult.rows[0];
@@ -135,7 +135,7 @@ export class UserRepository implements IUserRepository {
                 await client.query(
                     `DELETE FROM identity.email_verifications
                     WHERE token_hash = $1`,
-                    [tokenHash]
+                    [hashedToken]
                 );
                 await client.query('COMMIT');
                 return null;

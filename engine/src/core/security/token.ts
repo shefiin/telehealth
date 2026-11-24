@@ -1,4 +1,3 @@
-import { NotFoundError } from "@core/errors/app-error";
 import { randomBytes, createHash } from "crypto";
 
 export interface GeneratedToken {

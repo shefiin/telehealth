@@ -4,19 +4,9 @@ import { verifyPassword } from "@core/security/password";
 import { generateVerificationToken } from "@core/security/token";
 import { AUTH_ERRORS } from "@modules/identity/domain/constants/auth-errors";
 import { IUserRepository } from "@modules/identity/domain/repositories/user.repository.interface";
-import { User } from "@modules/identity/public";
+import { LoginDTO, LoginResponseDTO } from "../dtos/login.dto";
 
 
-export interface LoginDTO {
-    email: string;
-    password: string;
-}
-
-export interface LoginResponseDTO {
-    user: User;
-    accessToken: string;
-    refreshToken: string;
-}
 
 
 export class LoginUserUseCase {

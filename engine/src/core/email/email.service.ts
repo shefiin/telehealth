@@ -5,6 +5,7 @@ export interface IEmailService {
     sendVerificationEmail(to: string, firstName: string, token: string): Promise<void>;
 }
 
+
 export class EmailService implements IEmailService {
     private transporter: Transporter;
 
@@ -44,3 +45,15 @@ export class EmailService implements IEmailService {
         logger.info({ to, event: 'EMAIL_DISPATCHED' }, 'Verification email sent successfully');
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+

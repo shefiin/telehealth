@@ -21,9 +21,9 @@ export class VerifyEmailUseCase {
             );
         }
 
-        const tokenHash = hashToken(dto.token);
+        const hashedToken = hashToken(dto.token);
 
-        const user = await this.userRepository.verifyEmail(tokenHash);
+        const user = await this.userRepository.verifyEmail(hashedToken);
 
         if (!user) {
             throw new BadRequestError(
