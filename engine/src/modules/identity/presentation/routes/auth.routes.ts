@@ -7,6 +7,7 @@ import { UserRepository } from '@modules/identity/infrastructure/repositories/us
 import { registerSchema } from '@modules/identity/presentation/validators/register.validator';
 import { LoginUserUseCase } from '@modules/identity/application/use-cases/login-user.use-case';
 import { loginSchema } from '../validators/login.validator';
+import { createRateLimiter } from '@core/middlewares/rate-limit.middleware';
 
 
 const authRouter = Router();
@@ -19,7 +20,15 @@ const verifyEmailUseCase = new VerifyEmailUseCase(userRepository);
 const authController = new AuthController(registerUserUseCase, verifyEmailUseCase, loginUserUseCase);
 
 
-authRouter.post('/register', validate(registerSchema), authController.register);
+const registerRateLimiter = createRateLimiter({
+    prefix: 'register',
+    capacity: 5,
+    refillRatePerSecond: 5 / 900,
+    ttlSeconds: 900,
+});
+
+
+authRouter.post('/register', registerRateLimiter, validate(registerSchema), authController.register);
 authRouter.get('/verify-email', authController.verifyEmail);
 authRouter.post('/login', validate(loginSchema), authController.login);
 

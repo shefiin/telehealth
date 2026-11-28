@@ -8,6 +8,7 @@ import authRouter from '@modules/identity/presentation/routes/auth.routes';
 
 
 const app: Application = express();
+app.set('trust proxy', 1);
 
 app.use(cors());
 
