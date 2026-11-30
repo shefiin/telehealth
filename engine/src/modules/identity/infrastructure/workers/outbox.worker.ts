@@ -43,7 +43,21 @@ export class OutboxWorker {
         }, this.pollIntervalMs);
     }
 
+    private async recoverStuckProcessing(): Promise<void> {
+        await query(
+            `UPDATE identity.outbox
+             SET status = CASE WHEN retry_count + 1 >= $1 THEN 'FAILED' ELSE 'PENDING' END,
+                 retry_count = retry_count + 1,
+                 last_error = 'Worker lease expired (crash recovery)',
+                 locked_at = NULL
+             WHERE status = 'PROCESSING'
+               AND locked_at < CURRENT_TIMESTAMP - INTERVAL '5 minutes'`,
+            [MAX_RETRIES]
+        );
+    }
+
     async processPendingEvents() {
+        await this.recoverStuckProcessing();
         const result = await query(
             `UPDATE identity.outbox
         SET status = 'PROCESSING'

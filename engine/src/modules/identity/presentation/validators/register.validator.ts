@@ -14,6 +14,7 @@ export const registerSchema = z.object({
         .min(1, 'First name cannot be empty')
         .trim(),
     lastName: z.string().trim().optional(),
+    // FIXME(security): Restrict public registration to 'patient' only before prod
     role: z.enum(['patient', 'doctor', 'admin'], {
         errorMap: () => ({ message: 'Role must be either patient, doctor, or admin' }),
     }),

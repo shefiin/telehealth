@@ -25,6 +25,7 @@ export class AuthController {
                     email: user.email,
                     role: user.role,
                     ip: req.ip,
+                    // FIXME(security): Remove raw verificationToken from logs before prod
                     verificationToken,
                 },
                 'User registered successfully'

@@ -8,7 +8,8 @@
     "build": "rimraf dist && tsc",
     "start": "node dist/server.js",
     "test": "tsx --test src/**/*.spec.ts",
-    "check:arch": "depcruise src --config .dependency-cruiser.cjs"
+    "check:arch": "depcruise src --config .dependency-cruiser.cjs",
+    "migrate": "tsx src/core/database/migrate.ts"
   },
   "keywords": [
     "telehealth",
