@@ -5,6 +5,7 @@ export interface AccessTokenPayload {
     userId: string;
     email: string;
     role: UserRole;
+    sessionId: string;
 }
 
 export function generateAccessToken(payload: AccessTokenPayload): string {

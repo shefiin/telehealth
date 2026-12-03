@@ -43,13 +43,16 @@ interface RateLimitOptions {
     capacity: number;
     refillRatePerSecond: number;
     ttlSeconds: number;
+    keyGenerator?: (req: Request) => string;
 }
 
 
 export const createRateLimiter = (options: RateLimitOptions) => {
     return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-        const clientIp = req.ip || 'unknown';
-        const key = `ratelimit:${options.prefix}:${clientIp}`;
+        const identifier = options.keyGenerator
+            ? options.keyGenerator(req)
+            : (req.ip || 'unkown');
+        const key = `ratelimit:${options.prefix}:${identifier}`;
         const nowSeconds = Math.floor(Date.now() / 1000);
 
         try {

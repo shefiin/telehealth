@@ -8,6 +8,8 @@ import { registerSchema } from '@modules/identity/presentation/validators/regist
 import { LoginUserUseCase } from '@modules/identity/application/use-cases/login-user.use-case';
 import { loginSchema } from '../validators/login.validator';
 import { createRateLimiter } from '@core/middlewares/rate-limit.middleware';
+import { RefreshTokenUseCase } from '@modules/identity/application/use-cases/refresh-token.use-case';
+import { refreshTokenSchema } from '@modules/identity/presentation/validators/refresh-token.validator';
 
 
 const authRouter = Router();
@@ -17,7 +19,13 @@ const userRepository = new UserRepository();
 const registerUserUseCase = new RegisterUserUseCase(userRepository);
 const loginUserUseCase = new LoginUserUseCase(userRepository);
 const verifyEmailUseCase = new VerifyEmailUseCase(userRepository);
-const authController = new AuthController(registerUserUseCase, verifyEmailUseCase, loginUserUseCase);
+const refreshTokenUseCase = new RefreshTokenUseCase(userRepository);
+const authController = new AuthController(
+    registerUserUseCase,
+    verifyEmailUseCase,
+    loginUserUseCase,
+    refreshTokenUseCase
+);
 
 
 const registerRateLimiter = createRateLimiter({
@@ -27,10 +35,33 @@ const registerRateLimiter = createRateLimiter({
     ttlSeconds: 900,
 });
 
+const loginIpLimiter = createRateLimiter({
+    prefix: 'login-ip',
+    capacity: 20,
+    refillRatePerSecond: 20 / 900,
+    ttlSeconds: 900,
+});
+
+const loginAccountLimiter = createRateLimiter({
+    prefix: 'login-account',
+    capacity: 5,
+    refillRatePerSecond: 5 / 900,
+    ttlSeconds: 900,
+    keyGenerator: (req) => `${req.ip || 'unknown'}:${req.body.email}`,
+});
+
+const refreshRateLimiter = createRateLimiter({
+    prefix: 'refresh',
+    capacity: 30,
+    refillRatePerSecond: 30 / 900,
+    ttlSeconds: 900,
+});
+
 
 authRouter.post('/register', registerRateLimiter, validate(registerSchema), authController.register);
-authRouter.get('/verify-email', authController.verifyEmail);
-authRouter.post('/login', validate(loginSchema), authController.login);
+authRouter.post('/verify-email', authController.verifyEmail);
+authRouter.post('/login', loginIpLimiter, validate(loginSchema), loginAccountLimiter, authController.login);
+authRouter.post('/refresh', refreshRateLimiter, validate(refreshTokenSchema), authController.refresh);
 
 
 export default authRouter;

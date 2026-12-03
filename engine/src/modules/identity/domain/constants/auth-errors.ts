@@ -19,4 +19,16 @@ export const AUTH_ERRORS = {
         code: 'ACCOUNT_LOCKED',
         message: 'Your account has been locked due to too many failed login attempts. Please contact support to unlock your account.',
     },
+    EMAIL_NOT_VERIFIED: {
+        code: 'EMAIL_NOT_VERIFIED',
+        message: 'Please verify your email address before logging in',
+    },
+    REFRESH_TOKEN_INVALID: {
+        code: 'REFRESH_TOKEN_INVALID',
+        message: 'Invalid or expired refresh token',
+    },
+    TOKEN_REUSE_DETECTED: {
+        code: 'TOKEN_REUSE_DETECTED',
+        message: 'Security alert: refresh token reuse detected. Session has been revoked.',
+    },
 } as const;

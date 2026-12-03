@@ -1,6 +1,11 @@
 import { pool, query } from '@core/database/connection';
 import { AuthRecord, User } from '@modules/identity/domain/entities/user.entity';
-import { IUserRepository } from '@modules/identity/domain/repositories/user.repository.interface';
+import {
+    CreateSessionParams,
+    IUserRepository,
+    RotateRefreshTokenParams,
+    RotateRefreshTokenResult
+} from '@modules/identity/domain/repositories/user.repository.interface';
 import { ConflictError } from '@core/errors/app-error';
 import { RegisterUserParams } from '@modules/identity/domain/repositories/user.repository.interface';
 import { AUTH_ERRORS } from '@modules/identity/domain/constants/auth-errors';
@@ -227,17 +232,18 @@ export class UserRepository implements IUserRepository {
         await query(queryText, [userId]);
     }
 
-    async createSession(
-        userId: string,
-        hashedRefreshToken: string,
-        expiresAt: Date
-    ): Promise<void> {
+    async createSession({
+        userId,
+        hashedRefreshToken,
+        expiresAt,
+        userAgent,
+        ipAddress,
+    }: CreateSessionParams): Promise<string> {
         const client = await pool.connect();
 
         try {
             await client.query('BEGIN');
 
-            // 1. Reset lockout counters on success
             await client.query(
                 `UPDATE identity.credentials 
                  SET failed_attempts = 0, locked_until = NULL 
@@ -245,14 +251,130 @@ export class UserRepository implements IUserRepository {
                 [userId]
             );
 
-            // 2. Save the active refresh token session
+            const sessionResult = await client.query<{ id: string }>(
+                `INSERT INTO identity.sessions (user_id, user_agent, ip_address, expires_at)
+                 VALUES ($1, $2, $3, $4)
+                 RETURNING id`,
+                [userId, userAgent || null, ipAddress || null, expiresAt]
+            );
+
+            const sessionId = sessionResult.rows[0].id;
+
             await client.query(
-                `INSERT INTO identity.refresh_tokens (user_id, token_hash, expires_at)
-                 VALUES ($1, $2, $3)`,
-                [userId, hashedRefreshToken, expiresAt]
+                `INSERT INTO identity.refresh_tokens (user_id, session_id, token_hash, expires_at)
+                 VALUES ($1, $2, $3, $4)`,
+                [userId, sessionId, hashedRefreshToken, expiresAt]
             );
 
             await client.query('COMMIT');
+            return sessionId;
+        } catch (error) {
+            await client.query('ROLLBACK');
+            throw error;
+        } finally {
+            client.release();
+        }
+    }
+
+    async rotateRefreshToken({
+        currentHashedToken,
+        newHashedToken,
+        newExpiresAt,
+    }: RotateRefreshTokenParams): Promise<RotateRefreshTokenResult> {
+        const client = await pool.connect();
+
+        try {
+            await client.query('BEGIN');
+
+            const tokenResult = await client.query<{
+                id: string;
+                userId: string;
+                sessionId: string;
+                expiresAt: Date;
+                isRevoked: boolean;
+                sessionRevokedAt: Date | null;
+                email: string;
+                role: User['role'];
+            }>(
+                `SELECT
+                    rt.id,
+                    rt.user_id AS "userId",
+                    rt.session_id AS "sessionId",
+                    rt.expires_at AS "expiresAt",
+                    rt.is_revoked AS "isRevoked",
+                    s.revoked_at AS "sessionRevokedAt",
+                    u.email,
+                    u.role
+                 FROM identity.refresh_tokens rt
+                 JOIN identity.sessions s ON s.id = rt.session_id
+                 JOIN identity.users u ON u.id = rt.user_id
+                 WHERE rt.token_hash = $1
+                 FOR UPDATE OF rt`,
+                [currentHashedToken]
+            );
+
+            const record = tokenResult.rows[0];
+            if (!record || record.sessionRevokedAt) {
+                await client.query('ROLLBACK');
+                return { status: 'INVALID_OR_EXPIRED' };
+            }
+
+            if (record.isRevoked) {
+                await client.query(
+                    `UPDATE identity.sessions
+                     SET revoked_at = CURRENT_TIMESTAMP
+                     WHERE id = $1`,
+                    [record.sessionId]
+                );
+                await client.query(
+                    `UPDATE identity.refresh_tokens
+                     SET is_revoked = TRUE, revoked_at = CURRENT_TIMESTAMP
+                     WHERE session_id = $1 AND is_revoked = FALSE`,
+                    [record.sessionId]
+                );
+                await client.query('COMMIT');
+                return {
+                    status: 'REUSE_DETECTED',
+                    userId: record.userId,
+                    sessionId: record.sessionId,
+                };
+            }
+
+            if (new Date() > new Date(record.expiresAt)) {
+                await client.query('ROLLBACK');
+                return { status: 'INVALID_OR_EXPIRED' };
+            }
+
+            await client.query(
+                `UPDATE identity.refresh_tokens
+                 SET is_revoked = TRUE, revoked_at = CURRENT_TIMESTAMP
+                 WHERE id = $1`,
+                [record.id]
+            );
+
+            await client.query(
+                `INSERT INTO identity.refresh_tokens (user_id, session_id, token_hash, expires_at)
+                 VALUES ($1, $2, $3, $4)`,
+                [record.userId, record.sessionId, newHashedToken, newExpiresAt]
+            );
+
+            await client.query(
+                `UPDATE identity.sessions
+                 SET last_used_at = CURRENT_TIMESTAMP
+                 WHERE id = $1`,
+                [record.sessionId]
+            );
+
+            await client.query('COMMIT');
+
+            return {
+                status: 'ROTATED',
+                userId: record.userId,
+                email: record.email,
+                role: record.role,
+                sessionId: record.sessionId,
+            };
+
         } catch (error) {
             await client.query('ROLLBACK');
             throw error;

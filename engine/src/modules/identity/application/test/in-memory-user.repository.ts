@@ -1,5 +1,11 @@
 import { User, AuthRecord } from '@modules/identity/domain/entities/user.entity';
-import { IUserRepository, RegisterUserParams } from '@modules/identity/domain/repositories/user.repository.interface';
+import {
+    IUserRepository,
+    CreateSessionParams,
+    RegisterUserParams,
+    RotateRefreshTokenParams,
+    RotateRefreshTokenResult,
+} from '@modules/identity/domain/repositories/user.repository.interface';
 
 
 export interface StoredVerificationToken {
@@ -21,7 +27,6 @@ export interface StoredRefreshToken {
     expiresAt: Date;
 }
 
-
 export interface StoredOutBoxEvent {
     aggregateType: string;
     aggregateId: string;
@@ -33,13 +38,27 @@ export interface StoredOutBoxEvent {
     };
 }
 
+export interface StoredSession {
+    id: string;
+    userId: string;
+    revokedAt: Date | null;
+}
+
+export interface StoredRefreshToken {
+    userId: string;
+    sessionId: string;
+    hashedRefreshToken: string;
+    expiresAt: Date;
+    isRevoked: boolean;
+}
 
 export class InMemoryUserRepository implements IUserRepository {
     public users: User[] = [];
     public tokens: StoredVerificationToken[] = [];
     public authRecords: StoredAuthRecord[] = [];
     public refreshTokens: StoredRefreshToken[] = [];
-    public outbox: StoredOutBoxEvent[] = []
+    public outbox: StoredOutBoxEvent[] = [];
+    public sessions: StoredSession[] = [];
 
 
     async findByEmail(email: string): Promise<User | null> {
@@ -134,17 +153,70 @@ export class InMemoryUserRepository implements IUserRepository {
         }
     }
 
-    async createSession(userId: string, hashedRefreshToken: string, expiresAt: Date): Promise<void> {
+    async createSession({ userId, hashedRefreshToken, expiresAt }: CreateSessionParams): Promise<string> {
         const record = this.authRecords.find((r) => r.userId === userId);
         if (record) {
             record.failedAttempts = 0;
             record.lockedUntil = null;
         }
-
+        const sessionId = 'mock-session-' + (this.refreshTokens.length + 1);
+        this.sessions.push({ id: sessionId, userId, revokedAt: null });
         this.refreshTokens.push({
             userId,
+            sessionId,
             hashedRefreshToken,
-            expiresAt
+            expiresAt,
+            isRevoked: false,
         });
+        return sessionId;
+    }
+
+    async rotateRefreshToken({
+        currentHashedToken,
+        newHashedToken,
+        newExpiresAt,
+    }: RotateRefreshTokenParams): Promise<RotateRefreshTokenResult> {
+        const token = this.refreshTokens.find((t) => t.hashedRefreshToken === currentHashedToken);
+        const session = token ? this.sessions.find((s) => s.id === token.sessionId) : undefined;
+
+        if (!token || !session || session.revokedAt) {
+            return { status: 'INVALID_OR_EXPIRED' };
+        }
+
+        if (token.isRevoked) {
+            session.revokedAt = new Date();
+            this.refreshTokens
+                .filter((t) => t.sessionId === session.id)
+                .forEach((t) => {
+                    t.isRevoked = true;
+                });
+            return { status: 'REUSE_DETECTED', userId: token.userId, sessionId: session.id };
+        }
+
+        if (new Date() > token.expiresAt) {
+            return { status: 'INVALID_OR_EXPIRED' };
+        }
+
+        const user = this.users.find((u) => u.id === token.userId);
+        if (!user) {
+            return { status: 'INVALID_OR_EXPIRED' };
+        }
+
+        token.isRevoked = true;
+        this.refreshTokens.push({
+            userId: token.userId,
+            sessionId: session.id,
+            hashedRefreshToken: newHashedToken,
+            expiresAt: newExpiresAt,
+            isRevoked: false,
+        });
+
+        return {
+            status: 'ROTATED',
+            userId: user.id,
+            email: user.email,
+            role: user.role,
+            sessionId: session.id,
+        };
     }
 }

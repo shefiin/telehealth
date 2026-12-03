@@ -10,7 +10,13 @@ import authRouter from '@modules/identity/presentation/routes/auth.routes';
 const app: Application = express();
 app.set('trust proxy', 1);
 
-app.use(cors());
+app.use(
+  cors({
+    origin: process.env.CORS_ORIGIN || 'http://localhost:3000',
+    credentials: true,
+    exposedHeaders: ['Retry-After', 'X-RateLimit-Limit', 'X-RateLimit-Remaining'],
+  })
+);
 
 app.use(express.json());
 

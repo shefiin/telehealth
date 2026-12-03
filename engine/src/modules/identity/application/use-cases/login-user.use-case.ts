@@ -5,6 +5,7 @@ import { generateVerificationToken } from "@core/security/token";
 import { AUTH_ERRORS } from "@modules/identity/domain/constants/auth-errors";
 import { IUserRepository } from "@modules/identity/domain/repositories/user.repository.interface";
 import { LoginDTO, LoginResponseDTO } from "../dtos/login.dto";
+import { DUMMY_PASSWORD_HASH } from "@core/security/password";
 
 
 
@@ -15,6 +16,7 @@ export class LoginUserUseCase {
     async execute(data: LoginDTO): Promise<LoginResponseDTO> {
         const authRecord = await this.userRepository.findAuthByEmail(data.email);
         if (!authRecord) {
+            await verifyPassword(data.password, DUMMY_PASSWORD_HASH);
             throw new UnauthorizedError(
                 AUTH_ERRORS.INVALID_CREDENTIALS.message,
                 AUTH_ERRORS.INVALID_CREDENTIALS.code
@@ -38,16 +40,30 @@ export class LoginUserUseCase {
             );
         }
 
-        const accessToken = generateAccessToken({
-            userId: user.id,
-            email: user.email,
-            role: user.role,
-        });
+        if (!user.isEmailVerified) {
+            throw new ForbiddenError(
+                AUTH_ERRORS.EMAIL_NOT_VERIFIED.message,
+                AUTH_ERRORS.EMAIL_NOT_VERIFIED.code
+            );
+        }
 
         const { rawToken: refreshToken, hashedToken } = generateVerificationToken();
         const refreshExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
-        await this.userRepository.createSession(user.id, hashedToken, refreshExpiresAt);
+        const sessionId = await this.userRepository.createSession({
+            userId: user.id,
+            hashedRefreshToken: hashedToken,
+            expiresAt: refreshExpiresAt,
+            userAgent: data.userAgent,
+            ipAddress: data.ipAddress,
+        })
+
+        const accessToken = generateAccessToken({
+            userId: user.id,
+            email: user.email,
+            role: user.role,
+            sessionId
+        });
 
         return {
             user,

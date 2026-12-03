@@ -4,7 +4,7 @@ import { RegisterUserUseCase } from '@modules/identity/application/use-cases/reg
 import { LoginUserUseCase } from '@modules/identity/application/use-cases/login-user.use-case';
 import { VerifyEmailUseCase } from '@modules/identity/application/use-cases/verify-email.use-case';
 import { logger } from '@core/logger/logger';
-import { log } from 'console';
+import { RefreshTokenUseCase } from '@modules/identity/application/use-cases/refresh-token.use-case';
 
 
 export class AuthController {
@@ -12,7 +12,7 @@ export class AuthController {
         private registerUserUseCase: RegisterUserUseCase,
         private verifyEmailUseCase: VerifyEmailUseCase,
         private loginUseCase: LoginUserUseCase,
-
+        private refreshTokenUseCase: RefreshTokenUseCase,
     ) { }
 
     register = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -74,6 +74,15 @@ export class AuthController {
                 },
                 'User logged in successfully'
             );
+            sendSuccess(res, 200, result);
+        } catch (error) {
+            next(error);
+        }
+    };
+
+    refresh = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+        try {
+            const result = await this.refreshTokenUseCase.execute(req.body);
             sendSuccess(res, 200, result);
         } catch (error) {
             next(error);

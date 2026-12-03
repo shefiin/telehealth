@@ -16,5 +16,10 @@ export async function verifyPassword(password: string, hashedPassword: string): 
     }
     const keyBuffer = Buffer.from(key, 'hex');
     const derivedKey = (await scryptAsync(password, salt, 64)) as Buffer;
+    if (keyBuffer.length !== derivedKey.length) {
+        return false;
+    }
     return timingSafeEqual(keyBuffer, derivedKey);
 }
+
+export const DUMMY_PASSWORD_HASH = `${'0'.repeat(32)}:${'0'.repeat(128)}`;
