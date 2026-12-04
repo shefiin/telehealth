@@ -4,7 +4,10 @@ import {
     CreateSessionParams,
     IUserRepository,
     RotateRefreshTokenParams,
-    RotateRefreshTokenResult
+    RotateRefreshTokenResult,
+    CreatePasswordResetParams,
+    ResetPasswordParams,
+    CreateVerificationParams
 } from '@modules/identity/domain/repositories/user.repository.interface';
 import { ConflictError } from '@core/errors/app-error';
 import { RegisterUserParams } from '@modules/identity/domain/repositories/user.repository.interface';
@@ -375,6 +378,224 @@ export class UserRepository implements IUserRepository {
                 sessionId: record.sessionId,
             };
 
+        } catch (error) {
+            await client.query('ROLLBACK');
+            throw error;
+        } finally {
+            client.release();
+        }
+    }
+
+    async revokeSession(sessionId: string, userId: string): Promise<void> {
+        const client = await pool.connect();
+
+        try {
+            await client.query('BEGIN');
+
+            await client.query(
+                `UPDATE identity.sessions
+                 SET revoked_at = CURRENT_TIMESTAMP
+                 WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL`,
+                [sessionId, userId]
+            );
+
+            await client.query(
+                `UPDATE identity.refresh_tokens
+                 SET is_revoked = TRUE, revoked_at = CURRENT_TIMESTAMP
+                 WHERE session_id = $1 AND user_id = $2 AND is_revoked = FALSE`,
+                [sessionId, userId]
+            );
+
+            await client.query('COMMIT');
+        } catch (error) {
+            await client.query('ROLLBACK');
+            throw error;
+        } finally {
+            client.release();
+        }
+    }
+
+    async createPasswordReset({
+        userId,
+        email,
+        firstName,
+        hashedToken,
+        rawToken,
+        expiresAt,
+    }: CreatePasswordResetParams): Promise<void> {
+        const client = await pool.connect();
+
+        try {
+            await client.query('BEGIN');
+
+            await client.query(
+                `DELETE FROM identity.password_resets
+                 WHERE user_id = $1 AND used_at IS NULL`,
+                [userId]
+            );
+
+            await client.query(
+                `INSERT INTO identity.password_resets (user_id, token_hash, expires_at)
+                 VALUES ($1, $2, $3)`,
+                [userId, hashedToken, expiresAt]
+            );
+
+            const outboxPayload = JSON.stringify({
+                email,
+                firstName,
+                token: rawToken,
+            });
+
+            await client.query(
+                `INSERT INTO identity.outbox (aggregate_type, aggregate_id, event_type, payload)
+                 VALUES ($1, $2, $3, $4)`,
+                ['USER', userId, 'SEND_PASSWORD_RESET_EMAIL', outboxPayload]
+            );
+
+            await client.query('COMMIT');
+        } catch (error) {
+            await client.query('ROLLBACK');
+            throw error;
+        } finally {
+            client.release();
+        }
+    }
+
+    async resetPassword({
+        hashedToken,
+        newHashedPassword,
+    }: ResetPasswordParams): Promise<string | null> {
+        const client = await pool.connect();
+
+        try {
+            await client.query('BEGIN');
+
+            const resetResult = await client.query<{
+                id: string;
+                userId: string;
+                expiresAt: Date;
+                usedAt: Date | null;
+            }>(
+                `SELECT id, user_id AS "userId", expires_at AS "expiresAt", used_at AS "usedAt"
+                 FROM identity.password_resets
+                 WHERE token_hash = $1
+                 FOR UPDATE`,
+                [hashedToken]
+            );
+
+            const resetRecord = resetResult.rows[0];
+            if (!resetRecord || resetRecord.usedAt || new Date() > resetRecord.expiresAt) {
+                await client.query('ROLLBACK');
+                return null;
+            }
+
+            await client.query(
+                `UPDATE identity.password_resets
+                 SET used_at = CURRENT_TIMESTAMP
+                 WHERE id = $1`,
+                [resetRecord.id]
+            );
+
+            await client.query(
+                `UPDATE identity.credentials
+                 SET password_hash = $1, failed_attempts = 0, locked_until = NULL
+                 WHERE user_id = $2`,
+                [newHashedPassword, resetRecord.userId]
+            );
+
+            await client.query(
+                `UPDATE identity.sessions
+                 SET revoked_at = CURRENT_TIMESTAMP
+                 WHERE user_id = $1 AND revoked_at IS NULL`,
+                [resetRecord.userId]
+            );
+
+            await client.query(
+                `UPDATE identity.refresh_tokens
+                 SET is_revoked = TRUE, revoked_at = CURRENT_TIMESTAMP
+                 WHERE user_id = $1 AND is_revoked = FALSE`,
+                [resetRecord.userId]
+            );
+
+            await client.query('COMMIT');
+            return resetRecord.userId;
+        } catch (error) {
+            await client.query('ROLLBACK');
+            throw error;
+        } finally {
+            client.release();
+        }
+    }
+
+    async revokeAllSessions(userId: string): Promise<string[]> {
+        const client = await pool.connect();
+
+        try {
+            await client.query('BEGIN');
+
+            const sessionResult = await client.query<{ id: string }>(
+                `UPDATE identity.sessions
+                 SET revoked_at = CURRENT_TIMESTAMP
+                 WHERE user_id = $1 AND revoked_at IS NULL
+                 RETURNING id`,
+                [userId]
+            );
+
+            await client.query(
+                `UPDATE identity.refresh_tokens
+                 SET is_revoked = TRUE, revoked_at = CURRENT_TIMESTAMP
+                 WHERE user_id = $1 AND is_revoked = FALSE`,
+                [userId]
+            );
+
+            await client.query('COMMIT');
+            return sessionResult.rows.map((row) => row.id);
+        } catch (error) {
+            await client.query('ROLLBACK');
+            throw error;
+        } finally {
+            client.release();
+        }
+    }
+
+    async createVerificationToken({
+        userId,
+        email,
+        firstName,
+        hashedToken,
+        rawToken,
+        expiresAt,
+    }: CreateVerificationParams): Promise<void> {
+        const client = await pool.connect();
+
+        try {
+            await client.query('BEGIN');
+
+            await client.query(
+                `DELETE FROM identity.email_verifications
+                 WHERE user_id = $1`,
+                [userId]
+            );
+
+            await client.query(
+                `INSERT INTO identity.email_verifications (user_id, token_hash, expires_at)
+                 VALUES ($1, $2, $3)`,
+                [userId, hashedToken, expiresAt]
+            );
+
+            const outboxPayload = JSON.stringify({
+                email,
+                firstName,
+                token: rawToken,
+            });
+
+            await client.query(
+                `INSERT INTO identity.outbox (aggregate_type, aggregate_id, event_type, payload)
+                 VALUES ($1, $2, $3, $4)`,
+                ['USER', userId, 'SEND_VERIFICATION_EMAIL', outboxPayload]
+            );
+
+            await client.query('COMMIT');
         } catch (error) {
             await client.query('ROLLBACK');
             throw error;

@@ -31,4 +31,8 @@ export const AUTH_ERRORS = {
         code: 'TOKEN_REUSE_DETECTED',
         message: 'Security alert: refresh token reuse detected. Session has been revoked.',
     },
+    PASSWORD_RESET_TOKEN_INVALID: {
+        code: 'PASSWORD_RESET_TOKEN_INVALID',
+        message: 'Invalid or expired password reset token',
+    },
 } as const;

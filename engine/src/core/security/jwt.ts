@@ -13,3 +13,8 @@ export function generateAccessToken(payload: AccessTokenPayload): string {
     const expiresIn = (process.env.JWT_EXPIRES_IN || '15m') as SignOptions['expiresIn'];
     return jwt.sign(payload, secret, { expiresIn });
 }
+
+export function verifyAccessToken(token: string): AccessTokenPayload {
+    const secret = process.env.JWT_SECRET || 'telehealth_jwt_default_secret_key';
+    return jwt.verify(token, secret) as AccessTokenPayload;
+}

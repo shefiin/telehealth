@@ -5,6 +5,11 @@ import { LoginUserUseCase } from '@modules/identity/application/use-cases/login-
 import { VerifyEmailUseCase } from '@modules/identity/application/use-cases/verify-email.use-case';
 import { logger } from '@core/logger/logger';
 import { RefreshTokenUseCase } from '@modules/identity/application/use-cases/refresh-token.use-case';
+import { LogoutUserUseCase } from '@modules/identity/application/use-cases/logout-user.use-case';
+import { ForgotPasswordUseCase } from '@modules/identity/application/use-cases/forgot-password.use-case';
+import { ResetPasswordUseCase } from '@modules/identity/application/use-cases/reset-password.use-case';
+import { LogoutAllUseCase } from '@modules/identity/application/use-cases/logout-all.use-case';
+import { ResendVerificationUseCase } from '@modules/identity/application/use-cases/resend-verification.use-case';
 
 
 export class AuthController {
@@ -13,6 +18,11 @@ export class AuthController {
         private verifyEmailUseCase: VerifyEmailUseCase,
         private loginUseCase: LoginUserUseCase,
         private refreshTokenUseCase: RefreshTokenUseCase,
+        private logoutUserUseCase: LogoutUserUseCase,
+        private forgotPasswordUseCase: ForgotPasswordUseCase,
+        private resetPasswordUseCase: ResetPasswordUseCase,
+        private logoutAllUseCase: LogoutAllUseCase,
+        private resendVerificationUseCase: ResendVerificationUseCase,
     ) { }
 
     register = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -84,6 +94,80 @@ export class AuthController {
         try {
             const result = await this.refreshTokenUseCase.execute(req.body);
             sendSuccess(res, 200, result);
+        } catch (error) {
+            next(error);
+        }
+    };
+
+    logout = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+        try {
+            const { userId, sessionId } = req.user!;
+            await this.logoutUserUseCase.execute({ userId, sessionId });
+
+            logger.info(
+                {
+                    event: 'USER_LOGGED_OUT',
+                    userId,
+                    sessionId,
+                    ip: req.ip,
+                },
+                'User logged out successfully'
+            );
+
+            sendSuccess(res, 200, { message: 'Logged out successfully' });
+        } catch (error) {
+            next(error);
+        }
+    };
+
+    forgotPassword = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+        try {
+            await this.forgotPasswordUseCase.execute(req.body);
+            sendSuccess(res, 200, {
+                message: 'If an account with that email exists, a password reset link has been sent.',
+            });
+        } catch (error) {
+            next(error);
+        }
+    };
+
+    resetPassword = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+        try {
+            await this.resetPasswordUseCase.execute(req.body);
+            sendSuccess(res, 200, {
+                message: 'Password reset successfully. Please sign in with your new password.',
+            });
+        } catch (error) {
+            next(error);
+        }
+    };
+
+    logoutAll = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+        try {
+            const { userId } = req.user!;
+            await this.logoutAllUseCase.execute({ userId });
+
+            logger.info(
+                {
+                    event: 'USER_LOGGED_OUT_ALL',
+                    userId,
+                    ip: req.ip,
+                },
+                'User logged out of all sessions successfully'
+            );
+
+            sendSuccess(res, 200, { message: 'Logged out of all sessions successfully' });
+        } catch (error) {
+            next(error);
+        }
+    };
+
+    resendVerification = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+        try {
+            await this.resendVerificationUseCase.execute(req.body);
+            sendSuccess(res, 200, {
+                message: 'If an unverified account with that email exists, a verification link has been sent.',
+            });
         } catch (error) {
             next(error);
         }

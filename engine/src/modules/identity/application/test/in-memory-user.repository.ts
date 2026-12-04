@@ -5,6 +5,9 @@ import {
     RegisterUserParams,
     RotateRefreshTokenParams,
     RotateRefreshTokenResult,
+    CreatePasswordResetParams,
+    ResetPasswordParams,
+    CreateVerificationParams,
 } from '@modules/identity/domain/repositories/user.repository.interface';
 
 
@@ -42,6 +45,13 @@ export interface StoredSession {
     id: string;
     userId: string;
     revokedAt: Date | null;
+}
+
+export interface StoredPasswordReset {
+    userId: string;
+    hashedToken: string;
+    expiresAt: Date;
+    usedAt: Date | null;
 }
 
 export interface StoredRefreshToken {
@@ -218,5 +228,130 @@ export class InMemoryUserRepository implements IUserRepository {
             role: user.role,
             sessionId: session.id,
         };
+    }
+
+    async revokeSession(sessionId: string, userId: string): Promise<void> {
+        const session = this.sessions.find((s) => s.id === sessionId && s.userId === userId);
+        if (!session) return;
+
+        if (!session.revokedAt) {
+            session.revokedAt = new Date();
+        }
+
+        this.refreshTokens
+            .filter((t) => t.sessionId === sessionId && t.userId === userId)
+            .forEach((t) => {
+                t.isRevoked = true;
+            });
+    }
+
+    public passwordResets: StoredPasswordReset[] = [];
+
+    async createPasswordReset({
+        userId,
+        email,
+        firstName,
+        hashedToken,
+        rawToken,
+        expiresAt,
+    }: CreatePasswordResetParams): Promise<void> {
+        this.passwordResets = this.passwordResets.filter(
+            (r) => !(r.userId === userId && r.usedAt === null)
+        );
+
+        this.passwordResets.push({
+            userId,
+            hashedToken,
+            expiresAt,
+            usedAt: null,
+        });
+
+        this.outbox.push({
+            aggregateType: 'USER',
+            aggregateId: userId,
+            eventType: 'SEND_PASSWORD_RESET_EMAIL',
+            payload: {
+                email,
+                firstName,
+                token: rawToken,
+            },
+        });
+    }
+
+    async resetPassword({ hashedToken, newHashedPassword }: ResetPasswordParams): Promise<string | null> {
+        const record = this.passwordResets.find((r) => r.hashedToken === hashedToken);
+        if (!record || record.usedAt || new Date() > record.expiresAt) {
+            return null;
+        }
+
+        record.usedAt = new Date();
+
+        const authRecord = this.authRecords.find((a) => a.userId === record.userId);
+        if (authRecord) {
+            authRecord.hashedPassword = newHashedPassword;
+            authRecord.failedAttempts = 0;
+            authRecord.lockedUntil = null;
+        }
+
+        this.sessions
+            .filter((s) => s.userId === record.userId && !s.revokedAt)
+            .forEach((s) => {
+                s.revokedAt = new Date();
+            });
+
+        this.refreshTokens
+            .filter((t) => t.userId === record.userId)
+            .forEach((t) => {
+                t.isRevoked = true;
+            });
+
+        return record.userId;
+    }
+
+    async revokeAllSessions(userId: string): Promise<string[]> {
+        const revokedIds: string[] = [];
+
+        this.sessions
+            .filter((s) => s.userId === userId && !s.revokedAt)
+            .forEach((s) => {
+                s.revokedAt = new Date();
+                revokedIds.push(s.id);
+            });
+
+        this.refreshTokens
+            .filter((t) => t.userId === userId)
+            .forEach((t) => {
+                t.isRevoked = true;
+            });
+
+        return revokedIds;
+    }
+
+    async createVerificationToken({
+        userId,
+        email,
+        firstName,
+        hashedToken,
+        rawToken,
+        expiresAt,
+    }: CreateVerificationParams): Promise<void> {
+        this.tokens = this.tokens.filter((t) => t.userId !== userId);
+
+        this.tokens.push({
+            userId,
+            hashedToken,
+            expiresAt,
+        });
+
+        this.outbox.push({
+            aggregateType: 'USER',
+            aggregateId: userId,
+            eventType: 'SEND_VERIFICATION_EMAIL',
+            payload: {
+                email,
+                firstName,
+                token: rawToken,
+            },
+        });
     }
 }

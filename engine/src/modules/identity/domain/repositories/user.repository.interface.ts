@@ -22,6 +22,29 @@ export interface RotateRefreshTokenParams {
     newExpiresAt: Date;
 }
 
+export interface CreatePasswordResetParams {
+    userId: string;
+    email: string;
+    firstName: string;
+    hashedToken: string;
+    rawToken: string;
+    expiresAt: Date;
+}
+
+export interface ResetPasswordParams {
+    hashedToken: string;
+    newHashedPassword: string;
+}
+
+export interface CreateVerificationParams {
+    userId: string;
+    email: string;
+    firstName: string;
+    hashedToken: string;
+    rawToken: string;
+    expiresAt: Date;
+}
+
 
 export type RotateRefreshTokenResult =
     | {
@@ -49,5 +72,10 @@ export interface IUserRepository {
     incrementFailedLoginAttempts(userId: string): Promise<void>;
     createSession(params: CreateSessionParams): Promise<string>;
     rotateRefreshToken(params: RotateRefreshTokenParams): Promise<RotateRefreshTokenResult>;
+    revokeSession(sessionId: string, userId: string): Promise<void>;
+    revokeAllSessions(userId: string): Promise<string[]>;
+    createPasswordReset(params: CreatePasswordResetParams): Promise<void>;
+    resetPassword(params: ResetPasswordParams): Promise<string | null>;
+    createVerificationToken(params: CreateVerificationParams): Promise<void>;
 }
 

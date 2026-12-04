@@ -79,6 +79,12 @@ export class OutboxWorker {
                         event.payload.firstName,
                         event.payload.token
                     );
+                } else if (event.event_type === 'SEND_PASSWORD_RESET_EMAIL') {
+                    await this.emailService.sendPasswordResetEmail(
+                        event.payload.email,
+                        event.payload.firstName,
+                        event.payload.token
+                    );
                 }
                 await query(
                     `UPDATE identity.outbox 
